@@ -1,0 +1,43 @@
+# ==================== 环境变量/密钥 ====================
+.env
+.env.local
+.env.*.local
+
+# ==================== Python ====================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+ENV/
+
+# ==================== IDE ====================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ==================== Node.js ====================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ==================== 系统文件 ====================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==================== 项目输出/临时文件 ====================
+output/
+logs/
+*.log
+
+# ==================== UV 锁文件（可选，取消注释则不提交） ====================
+# uv.lock

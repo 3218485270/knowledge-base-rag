@@ -1,0 +1,17 @@
+{
+  "name": "weixin-agent-gateway",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "微信消息网关 - 连接weixin-agent-sdk和Python AI Agent",
+  "main": "gateway.js",
+  "scripts": {
+    "start": "node gateway.js",
+    "login": "node login.js",
+    "login:browser": "node login_browser.js",
+    "login:improved": "node login_improved.js",
+    "logout": "node logout.js"
+  },
+  "dependencies": {
+    "weixin-agent-sdk": "^0.5.0"
+  }
+}

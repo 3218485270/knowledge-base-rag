@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>知识库导入 - RAG Pipeline</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg-primary: #0e0f13;
+            --bg-secondary: #16171d;
+            --bg-card: #1c1d25;
+            --bg-card-hover: #22232e;
+            --border: #2a2b36;
+            --border-active: #3d3e4f;
+            --text-primary: #e8e6e1;
+            --text-secondary: #8a8997;
+            --text-muted: #5c5b67;
+            --accent: #d4a853;
+            --accent-dim: rgba(212, 168, 83, 0.12);
+            --accent-glow: rgba(212, 168, 83, 0.25);
+            --success: #4ade80;
+            --success-dim: rgba(74, 222, 128, 0.12);
+            --error: #f87171;
+            --error-dim: rgba(248, 113, 113, 0.12);
+            --processing: #60a5fa;
+            --processing-dim: rgba(96, 165, 250, 0.12);
+            --uploading: #d4a853;
+            --uploading-dim: rgba(212, 168, 83, 0.12);
+            --radius: 10px;
+            --radius-sm: 6px;
+            --font-display: 'JetBrains Mono', monospace;
+            --font-body: 'Noto Sans SC', -apple-system, sans-serif;
+        }
+
+        body {
+            font-family: var(--font-body);
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            padding: 40px 20px;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* subtle grain overlay */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        /* ambient glow */
+        body::after {
+            content: '';
+            position: fixed;
+            top: -200px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 600px;
+            height: 400px;
+            background: radial-gradient(ellipse, rgba(212,168,83,0.06) 0%, transparent 70%);
+            pointer-events: none;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 780px;
+            animation: fadeUp 0.6s ease-out both;
+        }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* header */
+        .header {
+            margin-bottom: 36px;
+        }
+
+        .header-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-family: var(--font-display);
+            font-size: 11px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--accent);
+            background: var(--accent-dim);
+            border: 1px solid rgba(212,168,83,0.15);
+            padding: 5px 12px;
+            border-radius: 20px;
+            margin-bottom: 16px;
+        }
+
+        .header-badge::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent);
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .header h1 {
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+        }
+
+        .header p {
+            font-size: 14px;
+            color: var(--text-secondary);
+            font-weight: 300;
+        }
+
+        /* upload zone */
+        .upload-zone {
+            position: relative;
+            border: 1.5px dashed var(--border);
+            border-radius: var(--radius);
+            padding: 48px 32px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: var(--bg-secondary);
+            overflow: hidden;
+        }
+
+        .upload-zone::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 50% 50%, var(--accent-dim), transparent 70%);
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+
+        .upload-zone:hover {
+            border-color: var(--accent);
+            background: var(--bg-card);
+        }
+
+        .upload-zone:hover::before {
+            opacity: 1;
+        }
+
+        .upload-zone.drag-over {
+            border-color: var(--accent);
+            background: var(--bg-card);
+            transform: scale(1.005);
+        }
+
+        .upload-zone.drag-over::before {
+            opacity: 1;
+        }
+
+        .upload-icon-wrapper {
+            position: relative;
+            z-index: 1;
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 16px;
+            background: var(--accent-dim);
+            border: 1px solid rgba(212,168,83,0.1);
+        }
+
+        .upload-icon-wrapper svg {
+            width: 28px;
+            height: 28px;
+            color: var(--accent);
+        }
+
+        .upload-zone:hover .upload-icon-wrapper {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(212,168,83,0.15);
+        }
+
+        .upload-text {
+            position: relative;
+            z-index: 1;
+        }
+
+        .upload-text-main {
+            font-size: 15px;
+            font-weight: 500;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+        }
+
+        .upload-text-main span {
+            color: var(--accent);
+            text-decoration: underline;
+            text-decoration-color: rgba(212,168,83,0.3);
+            text-underline-offset: 3px;
+        }
+
+        .upload-text-sub {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-family: var(--font-display);
+            letter-spacing: 0.03em;
+        }
+
+        .file-input { display: none; }
+
+        /* file list */
+        .file-list {
+            margin-top: 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .file-list-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 4px;
+        }
+
+        .file-list-title {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            letter-spacing: 0.02em;
+        }
+
+        .file-count {
+            font-family: var(--font-display);
+            font-size: 11px;
+            color: var(--text-muted);
+            background: var(--bg-card);
+            padding: 3px 10px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+
+        /* file card */
+        .file-item {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 18px 20px;
+            transition: all 0.25s ease;
+            animation: slideIn 0.35s ease-out both;
+        }
+
+        .file-item:hover {
+            border-color: var(--border-active);
+            background: var(--bg-card-hover);
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(12px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .file-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .file-info {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .file-type-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: var(--radius-sm);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-display);
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            flex-shrink: 0;
+        }
+
+        .file-type-pdf {
+            background: var(--error-dim);
+            color: var(--error);
+            border: 1px solid rgba(248,113,113,0.15);
+        }
+
+        .file-type-md {
+            background: var(--processing-dim);
+            color: var(--processing);
+            border: 1px solid rgba(96,165,250,0.15);
+        }
+
+        .file-name {
+            font-weight: 500;
+            font-size: 14px;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .file-size {
+            font-family: var(--font-display);
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        /* status badge */
+        .status-badge {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 0.01em;
+            transition: all 0.3s ease;
+        }
+
+        .status-badge::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .status-uploading {
+            background: var(--uploading-dim);
+            color: var(--uploading);
+            border: 1px solid rgba(212,168,83,0.15);
+        }
+        .status-uploading::before { background: var(--uploading); animation: pulse-dot 1.2s ease-in-out infinite; }
+
+        .status-processing {
+            background: var(--processing-dim);
+            color: var(--processing);
+            border: 1px solid rgba(96,165,250,0.15);
+        }
+        .status-processing::before { background: var(--processing); animation: pulse-dot 1.2s ease-in-out infinite; }
+
+        .status-completed {
+            background: var(--success-dim);
+            color: var(--success);
+            border: 1px solid rgba(74,222,128,0.15);
+        }
+        .status-completed::before { background: var(--success); }
+
+        .status-error {
+            background: var(--error-dim);
+            color: var(--error);
+            border: 1px solid rgba(248,113,113,0.15);
+        }
+        .status-error::before { background: var(--error); }
+
+        /* progress bar */
+        .progress-section {
+            margin-top: 14px;
+        }
+
+        .progress-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .progress-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-family: var(--font-display);
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 3px;
+            background: rgba(255,255,255,0.04);
+            border-radius: 2px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background: var(--accent);
+            border-radius: 2px;
+            transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), background 0.3s ease;
+            position: relative;
+        }
+
+        .progress-bar::after {
+            content: '';
+            position: absolute;
+            right: 0;
+            top: -2px;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: inherit;
+            box-shadow: 0 0 8px currentColor;
+            opacity: 0.8;
+        }
+
+        .progress-bar.status-processing {
+            background: var(--processing);
+        }
+        .progress-bar.status-completed {
+            background: var(--success);
+        }
+
+        /* log section */
+        .log-section {
+            margin-top: 14px;
+        }
+
+        .log-toggle {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 0;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 12px;
+            color: var(--text-muted);
+            font-family: var(--font-body);
+            transition: color 0.2s;
+        }
+
+        .log-toggle:hover {
+            color: var(--text-secondary);
+        }
+
+        .log-toggle svg {
+            width: 14px;
+            height: 14px;
+            transition: transform 0.2s ease;
+        }
+
+        .log-toggle.open svg {
+            transform: rotate(90deg);
+        }
+
+        .log-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.35s ease;
+        }
+
+        .log-content.expanded {
+            max-height: 400px;
+        }
+
+        .log-viewport {
+            margin-top: 10px;
+            max-height: 200px;
+            overflow-y: auto;
+            padding: 12px 14px;
+            background: var(--bg-primary);
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+        }
+
+        .log-viewport::-webkit-scrollbar { width: 4px; }
+        .log-viewport::-webkit-scrollbar-track { background: transparent; }
+        .log-viewport::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+        .log-line {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 3px 0;
+            font-size: 12px;
+            font-family: var(--font-display);
+            line-height: 1.6;
+            animation: logFade 0.3s ease-out both;
+        }
+
+        @keyframes logFade {
+            from { opacity: 0; transform: translateX(-6px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .log-line .log-icon {
+            flex-shrink: 0;
+            width: 16px;
+            height: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 2px;
+        }
+
+        .log-done { color: var(--success); }
+        .log-running { color: var(--processing); }
+        .log-empty { color: var(--text-muted); font-style: italic; font-family: var(--font-body); }
+
+        /* empty state */
+        .empty-state {
+            text-align: center;
+            padding: 20px 0 0;
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+
+        /* toast */
+        .toast-container {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+        }
+
+        .toast {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 18px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+            font-size: 13px;
+            color: var(--text-primary);
+            pointer-events: auto;
+            animation: toastIn 0.35s ease-out both;
+            max-width: 360px;
+        }
+
+        .toast.toast-out {
+            animation: toastOut 0.25s ease-in both;
+        }
+
+        .toast-icon {
+            flex-shrink: 0;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .toast-error .toast-icon { color: var(--error); }
+
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateX(20px) scale(0.95); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+        @keyframes toastOut {
+            from { opacity: 1; transform: translateX(0) scale(1); }
+            to { opacity: 0; transform: translateX(20px) scale(0.95); }
+        }
+
+        /* responsive */
+        @media (max-width: 600px) {
+            body { padding: 20px 12px; }
+            .upload-zone { padding: 32px 20px; }
+            .file-item { padding: 14px 16px; }
+            .header h1 { font-size: 22px; }
+            .toast-container { top: 12px; right: 12px; left: 12px; }
+            .toast { max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<div class="container">
+    <div class="header">
+        <div class="header-badge">RAG Pipeline</div>
+        <h1>知识库导入</h1>
+        <p>上传文档，自动完成解析、切分、向量化并写入知识库</p>
+    </div>
+
+    <div class="upload-zone" id="dropZone">
+        <div class="upload-icon-wrapper">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+        </div>
+        <div class="upload-text">
+            <div class="upload-text-main">拖拽文件到此处，或 <span>点击选择</span></div>
+            <div class="upload-text-sub">支持 PDF / Markdown 格式</div>
+        </div>
+        <input type="file" id="fileInput" class="file-input" multiple accept=".pdf,.md">
+    </div>
+
+    <div id="fileListContainer" style="display:none;">
+        <div class="file-list-header">
+            <span class="file-list-title">处理队列</span>
+            <span class="file-count" id="fileCount">0 个文件</span>
+        </div>
+        <div class="file-list" id="fileList"></div>
+    </div>
+</div>
+
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileList = document.getElementById('fileList');
+    const fileListContainer = document.getElementById('fileListContainer');
+    const fileCount = document.getElementById('fileCount');
+
+    const API_BASE = 'http://127.0.0.1:8000';
+    const ALLOWED_EXTS = ['pdf', 'md'];
+    let totalFiles = 0;
+
+    function showToast(message, type = 'error') {
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        toast.className = `toast toast-${type}`;
+        toast.innerHTML = `
+            <span class="toast-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span>
+            <span>${message}</span>
+        `;
+        container.appendChild(toast);
+        setTimeout(() => {
+            toast.classList.add('toast-out');
+            toast.addEventListener('animationend', () => toast.remove());
+        }, 3000);
+    }
+
+    // drag & drop
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('drag-over');
+    });
+    dropZone.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('drag-over');
+    });
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('drag-over');
+        handleFiles(e.dataTransfer.files);
+    });
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+    function handleFiles(files) {
+        if (!files.length) return;
+        const valid = [];
+        const rejected = [];
+        Array.from(files).forEach(f => {
+            const ext = f.name.split('.').pop().toLowerCase();
+            if (ALLOWED_EXTS.includes(ext)) {
+                valid.push(f);
+            } else {
+                rejected.push(f.name);
+            }
+        });
+        if (rejected.length) {
+            showToast(`不支持的文件格式：${rejected.join('、')}，仅支持 PDF / Markdown`);
+        }
+        if (!valid.length) return;
+        fileListContainer.style.display = 'block';
+        valid.forEach(uploadFile);
+    }
+
+    function updateFileCount() {
+        const count = fileList.children.length;
+        fileCount.textContent = `${count} 个文件`;
+    }
+
+    function getFileTypeClass(name) {
+        const ext = name.split('.').pop().toLowerCase();
+        if (ext === 'pdf') return 'file-type-pdf';
+        if (ext === 'md') return 'file-type-md';
+        return 'file-type-md';
+    }
+
+    function getFileTypeLabel(name) {
+        const ext = name.split('.').pop().toLowerCase();
+        return ext.toUpperCase();
+    }
+
+    function formatSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function normalizeDoneLog(text) {
+        if (typeof text !== 'string') return String(text);
+        return text.endsWith('已完成') ? text : `${text} 已完成`;
+    }
+
+    function normalizeRunningLog(text) {
+        if (typeof text !== 'string') return String(text);
+        if (text.startsWith('正在进行')) return text;
+        return `正在进行 ${text}`;
+    }
+
+    async function uploadFile(file) {
+        const id = 'file-' + Math.random().toString(36).substr(2, 9);
+        const typeClass = getFileTypeClass(file.name);
+        const typeLabel = getFileTypeLabel(file.name);
+
+        const el = document.createElement('div');
+        el.className = 'file-item';
+        el.id = id;
+        el.style.animationDelay = `${totalFiles * 0.06}s`;
+        totalFiles++;
+
+        el.innerHTML = `
+            <div class="file-top">
+                <div class="file-info">
+                    <div class="file-type-icon ${typeClass}">${typeLabel}</div>
+                    <div>
+                        <div class="file-name">${file.name}</div>
+                        <div class="file-size">${formatSize(file.size)}</div>
+                    </div>
+                </div>
+                <div class="status-badge status-uploading">上传中</div>
+            </div>
+            <div class="progress-section">
+                <div class="progress-track">
+                    <div class="progress-bar"></div>
+                </div>
+            </div>
+            <div class="log-section">
+                <button class="log-toggle" onclick="toggleLog(this)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
+                    <span class="log-label">日志</span>
+                </button>
+                <div class="log-content">
+                    <div class="log-viewport"><div class="log-lines"></div></div>
+                </div>
+            </div>
+        `;
+
+        fileList.prepend(el);
+        updateFileCount();
+
+        const statusBadge = el.querySelector('.status-badge');
+        const progressBar = el.querySelector('.progress-bar');
+        const logLabel = el.querySelector('.log-label');
+
+        // upload
+        progressBar.style.width = '15%';
+
+        const formData = new FormData();
+        formData.append('files', file);
+
+        try {
+            const response = await fetch(`${API_BASE}/upload`, { method: 'POST', body: formData });
+            if (!response.ok) throw new Error('Upload failed');
+            const result = await response.json();
+            const taskId = result.task_ids[0];
+
+            progressBar.style.width = '30%';
+            statusBadge.textContent = '处理中';
+            statusBadge.className = 'status-badge status-processing';
+            progressBar.classList.add('status-processing');
+
+            pollStatus(taskId, el);
+        } catch (error) {
+            console.error(error);
+            statusBadge.textContent = '失败';
+            statusBadge.className = 'status-badge status-error';
+            progressBar.style.background = 'var(--error)';
+        }
+    }
+
+    function toggleLog(btn) {
+        const content = btn.nextElementSibling;
+        const isOpen = content.classList.contains('expanded');
+        content.classList.toggle('expanded');
+        btn.classList.toggle('open');
+    }
+
+    function renderLogs(el, doneList, runningList) {
+        const logLines = el.querySelector('.log-lines');
+        const logLabel = el.querySelector('.log-label');
+
+        const done = Array.isArray(doneList) ? doneList : [];
+        const running = Array.isArray(runningList) ? runningList : [];
+
+        logLabel.textContent = `日志 · 完成 ${done.length} · 进行中 ${running.length}`;
+
+        logLines.innerHTML = '';
+        const lines = [
+            ...done.map(t => ({ text: normalizeDoneLog(t), type: 'done' })),
+            ...running.map(t => ({ text: normalizeRunningLog(t), type: 'running' })),
+        ];
+
+        if (lines.length === 0) {
+            logLines.innerHTML = '<div class="log-line"><span class="log-empty">暂无日志</span></div>';
+        } else {
+            lines.forEach((line, i) => {
+                const div = document.createElement('div');
+                div.className = 'log-line';
+                div.style.animationDelay = `${i * 0.04}s`;
+
+                if (line.type === 'done') {
+                    div.innerHTML = `<span class="log-icon log-done"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></span><span class="log-done">${line.text}</span>`;
+                } else {
+                    div.innerHTML = `<span class="log-icon log-running"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-dasharray="40 20" stroke-dashoffset="0"><animateTransform attributeName="transform" type="rotate" values="0 12 12;360 12 12" dur="1.5s" repeatCount="indefinite"/></circle></svg></span><span class="log-running">${line.text}</span>`;
+                }
+                logLines.appendChild(div);
+            });
+        }
+    }
+
+    function pollStatus(taskId, el) {
+        const statusBadge = el.querySelector('.status-badge');
+        const progressBar = el.querySelector('.progress-bar');
+
+        const interval = setInterval(async () => {
+            try {
+                const res = await fetch(`${API_BASE}/status/${taskId}`);
+                const data = await res.json();
+
+                renderLogs(el, data.done_list, data.running_list);
+
+                const doneCount = Array.isArray(data.done_list) ? data.done_list.length : 0;
+
+                if (data.status === 'completed') {
+                    statusBadge.textContent = '已完成';
+                    statusBadge.className = 'status-badge status-completed';
+                    progressBar.className = 'progress-bar status-completed';
+                    progressBar.style.width = '100%';
+                    clearInterval(interval);
+                } else if (data.status === 'processing') {
+                    statusBadge.textContent = '处理中';
+                    statusBadge.className = 'status-badge status-processing';
+                    // incremental progress based on done nodes
+                    const pct = Math.min(30 + doneCount * 15, 90);
+                    progressBar.style.width = pct + '%';
+                } else if (data.status === 'failed') {
+                    statusBadge.textContent = '失败';
+                    statusBadge.className = 'status-badge status-error';
+                    progressBar.style.background = 'var(--error)';
+                    clearInterval(interval);
+                }
+            } catch (e) {
+                console.error('Polling error', e);
+            }
+        }, 2000);
+    }
+</script>
+
+</body>
+</html>
